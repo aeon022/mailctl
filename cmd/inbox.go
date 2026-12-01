@@ -45,7 +45,7 @@ var inboxCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		if len(msgs) == 0 {
+		if len(msgs) == 0 && !isJSON() {
 			fmt.Println("No messages in cache — run: mailctl sync")
 			return nil
 		}

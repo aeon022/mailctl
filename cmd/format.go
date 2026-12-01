@@ -9,6 +9,9 @@ import (
 
 func printMessages(msgs []models.Message) error {
 	if isJSON() {
+		if msgs == nil {
+			msgs = []models.Message{} // "[]", not "null"
+		}
 		outputJSON(msgs)
 		return nil
 	}

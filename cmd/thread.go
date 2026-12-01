@@ -3,6 +3,7 @@ package cmd
 import (
 	"context"
 	"fmt"
+	"os"
 
 	"github.com/aeon022/mailctl/internal/config"
 	"github.com/aeon022/mailctl/internal/mail"
@@ -38,12 +39,12 @@ var threadCmd = &cobra.Command{
 		}
 
 		// fall back to a live search in the platform mail client
-		fmt.Printf("Not in cache — searching your mail client for %q...\n", subject)
+		fmt.Fprintf(os.Stderr, "Not in cache — searching your mail client for %q...\n", subject)
 		msgs, err := mail.FetchThread(subject, threadCount)
 		if err != nil {
 			return err
 		}
-		if len(msgs) == 0 {
+		if len(msgs) == 0 && !isJSON() {
 			fmt.Println("No messages found.")
 			return nil
 		}

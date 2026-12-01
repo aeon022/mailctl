@@ -44,7 +44,7 @@ var searchCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		if len(msgs) == 0 {
+		if len(msgs) == 0 && !isJSON() {
 			fmt.Printf("No results for %q — try --live for a fresh search\n", query)
 			return nil
 		}
