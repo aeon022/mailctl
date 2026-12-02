@@ -2,6 +2,7 @@ package mail
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/aeon022/mailctl/internal/config"
 	"github.com/aeon022/mailctl/internal/models"
@@ -12,8 +13,7 @@ import (
 // macOS, Thunderbird on Linux) and replaces this source's rows in the local
 // store with them, returning the synced messages and the distinct account
 // names now in the store. Shared by the CLI sync command, MCP sync tool,
-// and TUI — all three previously duplicated this fetch+store+DeleteBySource+
-// UpsertMessage loop verbatim.
+// and TUI — all three previously duplicated this fetch+store+store loop verbatim.
 func Sync(count int) (msgs []models.Message, accounts []string, err error) {
 	msgs, err = FetchInbox(count, false)
 	if err != nil {
@@ -25,9 +25,8 @@ func Sync(count int) (msgs []models.Message, accounts []string, err error) {
 	}
 	defer s.Close()
 	ctx := context.Background()
-	_ = s.DeleteBySource(ctx, sourceName)
-	for i := range msgs {
-		_ = s.UpsertMessage(ctx, &msgs[i])
+	if err := s.ReplaceSource(ctx, sourceName, msgs); err != nil {
+		return nil, nil, fmt.Errorf("store: %w", err)
 	}
 	accounts, _ = s.ListAccounts(ctx)
 	return msgs, accounts, nil

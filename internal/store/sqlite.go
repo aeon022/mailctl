@@ -127,7 +127,16 @@ func (s *Store) migrate() error {
 }
 
 func (s *Store) UpsertMessage(ctx context.Context, m *models.Message) error {
-	_, err := s.db.ExecContext(ctx, `
+	return upsertMessage(ctx, s.db, m)
+}
+
+// execer is satisfied by both *sql.DB and *sql.Tx.
+type execer interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+}
+
+func upsertMessage(ctx context.Context, db execer, m *models.Message) error {
+	_, err := db.ExecContext(ctx, `
 		INSERT INTO messages (id,subject,from_addr,to_addrs,cc_addrs,body,date,read,mailbox,account,thread_id,source,synced_at)
 		VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
 		ON CONFLICT(id) DO UPDATE SET
@@ -263,6 +272,25 @@ func (s *Store) UnreadCounts(ctx context.Context) (map[string]int, error) {
 func (s *Store) DeleteBySource(ctx context.Context, source string) error {
 	_, err := s.db.ExecContext(ctx, `DELETE FROM messages WHERE source=?`, source)
 	return err
+}
+
+// ReplaceSource swaps all rows of source for msgs in one transaction, so
+// readers see either the old or the new cache and a failure keeps the old one.
+func (s *Store) ReplaceSource(ctx context.Context, source string, msgs []models.Message) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback() // no-op after Commit
+	if _, err := tx.ExecContext(ctx, `DELETE FROM messages WHERE source=?`, source); err != nil {
+		return err
+	}
+	for i := range msgs {
+		if err := upsertMessage(ctx, tx, &msgs[i]); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
 }
 
 func scanMessages(rows *sql.Rows) ([]models.Message, error) {

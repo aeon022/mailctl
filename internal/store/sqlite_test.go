@@ -244,3 +244,41 @@ func TestGetMessage(t *testing.T) {
 		t.Errorf("missing id: %v", err)
 	}
 }
+
+// A sync that fails halfway must not leave the cache emptied or half filled.
+func TestReplaceSourceIsAtomic(t *testing.T) {
+	s := newTestStore(t)
+	ctx := context.Background()
+	if err := s.UpsertMessage(ctx, sampleMessage("old")); err != nil {
+		t.Fatalf("UpsertMessage: %v", err)
+	}
+	if _, err := s.db.Exec(`CREATE TRIGGER boom BEFORE INSERT ON messages
+		WHEN NEW.id='boom' BEGIN SELECT RAISE(ABORT,'boom'); END`); err != nil {
+		t.Fatalf("trigger: %v", err)
+	}
+	ids := func() (out string) {
+		msgs, err := s.ListMessages(ctx, Filter{})
+		if err != nil {
+			t.Fatalf("ListMessages: %v", err)
+		}
+		for _, m := range msgs {
+			out += m.ID + " "
+		}
+		return out
+	}
+
+	bad := []models.Message{*sampleMessage("new"), *sampleMessage("boom")}
+	if err := s.ReplaceSource(ctx, "apple", bad); err == nil {
+		t.Fatal("expected an error")
+	}
+	if got := ids(); got != "old " {
+		t.Fatalf("after failed replace: %q, want only old", got)
+	}
+
+	if err := s.ReplaceSource(ctx, "apple", bad[:1]); err != nil {
+		t.Fatalf("ReplaceSource: %v", err)
+	}
+	if got := ids(); got != "new " {
+		t.Fatalf("after replace: %q, want only new", got)
+	}
+}
