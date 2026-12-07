@@ -109,6 +109,20 @@ mailctl tui
 
 ---
 
+### `mailctl pending` (macOS)
+
+Mail that asks for something and never got an answer. A heuristic: newsletters, automated senders and mail without a question are skipped, so check `--all` if something is missing.
+
+```bash
+mailctl pending                    # older than 7 days, up to 30 days back
+mailctl pending --days 3 --within 60 --folder Office
+mailctl pending ignore @news.example.com   # mute a sender or subject
+```
+
+The ignore list is `~/.config/mailctl/pending-ignore`, one text per line.
+
+---
+
 ### `mailctl sync`
 
 Pull messages from Apple Mail into the local SQLite cache via AppleScript.
@@ -353,6 +367,7 @@ Restart Claude Desktop. The `mailctl` tools will appear automatically.
 | `send_email` | Send an email (body, to, subject; optional cc, bcc, account). **Disabled by default:** without `MAILCTL_MCP_ALLOW_SEND=1` in the MCP server's environment it only saves a draft |
 | `draft_email` | Save a composed message to Apple Mail Drafts |
 | `sync_inbox` | Trigger a sync from Apple Mail into the local cache |
+| `awaiting_reply` | Mail that asks for something and has no answer yet (macOS). Params: `days`, `folder`, `all` |
 
 ### Practical workflows
 
