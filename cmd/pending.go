@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"fmt"
 	"time"
 
 	"github.com/aeon022/mailctl/internal/mail"
@@ -25,11 +26,26 @@ var pendingCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		return printMessages(msgs)
+		return printMessages(mail.WithoutIgnored(msgs))
+	},
+}
+
+var pendingIgnoreCmd = &cobra.Command{
+	Use:     "ignore <text>",
+	Short:   "Hide senders or subjects containing this text from pending",
+	Example: `  mailctl pending ignore @example.org`,
+	Args:    cobra.ExactArgs(1),
+	RunE: func(cmd *cobra.Command, args []string) error {
+		if err := mail.AddIgnore(args[0]); err != nil {
+			return err
+		}
+		fmt.Printf("Ignoring %q (%s)\n", args[0], mail.IgnoreFile())
+		return nil
 	},
 }
 
 func init() {
+	pendingCmd.AddCommand(pendingIgnoreCmd)
 	pendingCmd.Flags().IntVar(&pendingDays, "days", 7, "Unanswered for at least this many days")
 	pendingCmd.Flags().IntVar(&pendingWithin, "within", 30, "Ignore anything older than this many days")
 	pendingCmd.Flags().StringVar(&pendingFolder, "folder", "", "Only mailboxes containing this text")

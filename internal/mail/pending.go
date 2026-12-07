@@ -80,7 +80,7 @@ ORDER BY m.date_received DESC`, now.Add(-maxAge).Unix())
 		}
 		rowsIn = append(rowsIn, row{models.Message{
 			ID: fmt.Sprint(id), Subject: subj, From: from, Date: time.Unix(ts, 0), Read: read == 1,
-			Mailbox: box, Account: acct, Source: sourceName, ThreadID: fmt.Sprint(conv),
+			Mailbox: box, Account: acct, Source: sourceName, ThreadID: fmt.Sprint(conv), Body: summary,
 		}, ad, unsub != 0, asks.MatchString(subj + " " + summary)})
 	}
 	if err := rows.Err(); err != nil {

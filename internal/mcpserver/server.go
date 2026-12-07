@@ -271,6 +271,7 @@ func handleAwaitingReply(_ context.Context, req mcp.CallToolRequest) (*mcp.CallT
 	if err != nil {
 		return mcp.NewToolResultError(err.Error()), nil
 	}
+	msgs = mail.WithoutIgnored(msgs)
 	if len(msgs) == 0 {
 		return mcp.NewToolResultText("Nothing is waiting for a reply."), nil
 	}
