@@ -20,3 +20,12 @@ func clean(s string) string {
 func displayFrom(name, addr string) string {
 	return strings.NewReplacer("<", "‹", ">", "›", "\n", " ").Replace(clean(name)) + " <" + clean(addr) + ">"
 }
+
+// safeFrom does the same for a ready-made "Name <addr>" header.
+func safeFrom(from string) string {
+	i := strings.LastIndex(from, "<")
+	if i <= 0 || !strings.HasSuffix(from, ">") {
+		return from
+	}
+	return displayFrom(strings.TrimSpace(from[:i]), from[i+1:len(from)-1])
+}

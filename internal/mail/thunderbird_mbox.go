@@ -185,7 +185,7 @@ func parseMboxMessage(raw []byte, account, mailboxName, source string) (models.M
 	return models.Message{
 		ID:      id,
 		Subject: clean(decodeHeader(m.Header.Get("Subject"))),
-		From:    clean(decodeHeader(m.Header.Get("From"))),
+		From:    safeFrom(clean(decodeHeader(m.Header.Get("From")))),
 		Date:    date,
 		Read:    read,
 		Body:    clean(strings.TrimSpace(strings.ReplaceAll(text, "\r\n", "\n"))),

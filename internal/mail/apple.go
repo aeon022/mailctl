@@ -88,7 +88,7 @@ func formatAddressList(addrs []string) string {
 // variable `m` is bound to the current message. Shared by every builder
 // that dumps message headers (FetchInbox, SearchMessages, FetchThread),
 // which previously copy-pasted this ~15-line block with drift risk.
-const appleMsgFields = `
+var appleMsgFields = `
 					set mSubject to subject of m
 					set mFrom to sender of m
 					set mDate to date received of m
@@ -103,20 +103,23 @@ const appleMsgFields = `
 					set mn to text -2 thru -1 of ("0" & (minutes of mDate as string))
 					set sc to text -2 thru -1 of ("0" & (seconds of mDate as string))
 					set mDateStr to yr & "-" & mo & "-" & dy & "T" & hr & ":" & mn & ":" & sc
-					set output to output & "ID:" & mID & linefeed
-					set output to output & "SUBJECT:" & mSubject & linefeed
-					set output to output & "FROM:" & mFrom & linefeed
-					set output to output & "DATE:" & mDateStr & linefeed
-					set output to output & "READ:" & readStr & linefeed
+					set output to output & "` + fieldMark + `ID:" & mID & linefeed
+					set output to output & "` + fieldMark + `SUBJECT:" & mSubject & linefeed
+					set output to output & "` + fieldMark + `FROM:" & mFrom & linefeed
+					set output to output & "` + fieldMark + `DATE:" & mDateStr & linefeed
+					set output to output & "` + fieldMark + `READ:" & readStr & linefeed
 `
 
 // appleMsgTail closes out the record with the BODY placeholder (fetched
 // separately, on demand, via FetchMessageBody) and the "---MSG---"
 // delimiter parseMessages splits on.
-// msgSep is unguessable, so a subject cannot start a record of its own.
+// msgSep and fieldMark are unguessable, so a subject cannot start a record or
+// a field of its own.
+var fieldMark = "@@" + uuid.NewString() + "@@"
+
 var msgSep = "---MSG-" + uuid.NewString() + "---"
 
-var appleMsgTail = `					set output to output & "BODY:" & linefeed
+var appleMsgTail = `					set output to output & "` + fieldMark + `BODY:" & linefeed
 					set output to output & "` + msgSep + `" & linefeed
 `
 
@@ -127,7 +130,7 @@ var appleMsgDump = appleMsgFields + appleMsgTail
 
 // appleMsgDumpWithAccount adds the ACCOUNT field, for call sites iterating
 // per-account with an account variable "a" in scope.
-var appleMsgDumpWithAccount = appleMsgFields + `					set output to output & "ACCOUNT:" & (name of a) & linefeed
+var appleMsgDumpWithAccount = appleMsgFields + `					set output to output & "` + fieldMark + `ACCOUNT:" & (name of a) & linefeed
 ` + appleMsgTail
 
 // FetchInbox returns recent message headers from all accounts' inboxes.
@@ -410,7 +413,7 @@ end tell`, messageID)
 func parseMessages(raw, defaultMailbox string) []models.Message {
 	var msgs []models.Message
 	for _, block := range strings.Split(raw, msgSep) {
-		block = strings.TrimSpace(clean(strings.ReplaceAll(block, "\r", "\n")))
+		block = strings.TrimSpace(block)
 		if block == "" {
 			continue
 		}
@@ -419,19 +422,15 @@ func parseMessages(raw, defaultMailbox string) []models.Message {
 			Mailbox: defaultMailbox,
 			Source:  sourceName,
 		}
-		// body may contain colons, so collect body lines separately
-		var bodyLines []string
-		inBody := false
-		for _, line := range strings.Split(block, "\n") {
-			if inBody {
-				bodyLines = append(bodyLines, line)
-				continue
-			}
-			key, val, ok := strings.Cut(line, ":")
+		for _, field := range strings.Split(block, fieldMark) {
+			key, val, ok := strings.Cut(field, ":")
 			if !ok {
 				continue
 			}
-			val = strings.TrimSpace(val)
+			val = strings.TrimSpace(clean(strings.ReplaceAll(val, "\r", "\n")))
+			if key != "BODY" {
+				val = strings.ReplaceAll(val, "\n", " ")
+			}
 			switch key {
 			case "ID":
 				if val != "" {
@@ -440,7 +439,7 @@ func parseMessages(raw, defaultMailbox string) []models.Message {
 			case "SUBJECT":
 				m.Subject = val
 			case "FROM":
-				m.From = val
+				m.From = safeFrom(val)
 			case "DATE":
 				m.Date = parseAppleDate(val)
 			case "READ":
@@ -448,11 +447,9 @@ func parseMessages(raw, defaultMailbox string) []models.Message {
 			case "ACCOUNT":
 				m.Account = val
 			case "BODY":
-				inBody = true
-				bodyLines = append(bodyLines, val)
+				m.Body = val
 			}
 		}
-		m.Body = strings.TrimSpace(strings.Join(bodyLines, "\n"))
 		if m.Subject == "" && m.From == "" {
 			continue
 		}

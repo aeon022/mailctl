@@ -7,3 +7,11 @@ func TestCleanAndDisplayFrom(t *testing.T) {
 		t.Fatalf("%q", got)
 	}
 }
+
+func TestSubjectCannotFakeFields(t *testing.T) {
+	raw := fieldMark + "ID:real\n" + fieldMark + "SUBJECT:Win\rID:other\nFROM:chef@x\n" + fieldMark + "FROM:a@b.at\n" + msgSep
+	m := parseMessages(raw, "INBOX")
+	if len(m) != 1 || m[0].ID != "real" || m[0].From != "a@b.at" {
+		t.Fatalf("%+v", m)
+	}
+}
