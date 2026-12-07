@@ -20,12 +20,14 @@ import (
 // account genuinely needs to send one.
 func buildMIMEMessage(d *models.Draft, from string) []byte {
 	var b strings.Builder
+	oneLine := strings.NewReplacer("\r", " ", "\n", " ").Replace // no extra headers
+	from = oneLine(from)
 	fmt.Fprintf(&b, "From: %s\r\n", from)
-	fmt.Fprintf(&b, "To: %s\r\n", strings.Join(d.To, ", "))
+	fmt.Fprintf(&b, "To: %s\r\n", oneLine(strings.Join(d.To, ", ")))
 	if len(d.CC) > 0 {
-		fmt.Fprintf(&b, "Cc: %s\r\n", strings.Join(d.CC, ", "))
+		fmt.Fprintf(&b, "Cc: %s\r\n", oneLine(strings.Join(d.CC, ", ")))
 	}
-	fmt.Fprintf(&b, "Subject: %s\r\n", d.Subject)
+	fmt.Fprintf(&b, "Subject: %s\r\n", oneLine(d.Subject))
 	fmt.Fprintf(&b, "Date: %s\r\n", time.Now().Format(time.RFC1123Z))
 	fmt.Fprintf(&b, "Message-Id: <%s@mailctl>\r\n", uuid.New().String())
 	b.WriteString("MIME-Version: 1.0\r\n")

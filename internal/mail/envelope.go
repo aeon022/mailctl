@@ -95,14 +95,14 @@ ORDER BY m.date_received DESC LIMIT ?`, args...)
 		}
 		from := ad
 		if name != "" {
-			from = name + " <" + ad + ">"
+			from = displayFrom(name, ad)
 		}
 		acct, box := splitMailboxURL(mbURL)
 		out = append(out, models.Message{
-			ID: fmt.Sprint(id), Subject: subj, From: from, Date: time.Unix(ts, 0),
+			ID: fmt.Sprint(id), Subject: clean(subj), From: from, Date: time.Unix(ts, 0),
 			Read: read == 1, Mailbox: box, Account: acct, Source: sourceName,
 			ThreadID: fmt.Sprint(conv),
-			Body:     summary, // preview only, the index has no full bodies
+			Body:     clean(summary), // preview only, the index has no full bodies
 		})
 	}
 	return out, rows.Err()

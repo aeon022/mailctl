@@ -184,11 +184,11 @@ func parseMboxMessage(raw []byte, account, mailboxName, source string) (models.M
 	text := mimeText(m.Header.Get("Content-Type"), m.Header.Get("Content-Transfer-Encoding"), body)
 	return models.Message{
 		ID:      id,
-		Subject: decodeHeader(m.Header.Get("Subject")),
-		From:    decodeHeader(m.Header.Get("From")),
+		Subject: clean(decodeHeader(m.Header.Get("Subject"))),
+		From:    clean(decodeHeader(m.Header.Get("From"))),
 		Date:    date,
 		Read:    read,
-		Body:    strings.TrimSpace(text),
+		Body:    clean(strings.TrimSpace(strings.ReplaceAll(text, "\r\n", "\n"))),
 		Mailbox: mailboxName,
 		Account: account,
 		Source:  source,

@@ -113,18 +113,21 @@ const appleMsgFields = `
 // appleMsgTail closes out the record with the BODY placeholder (fetched
 // separately, on demand, via FetchMessageBody) and the "---MSG---"
 // delimiter parseMessages splits on.
-const appleMsgTail = `					set output to output & "BODY:" & linefeed
-					set output to output & "---MSG---" & linefeed
+// msgSep is unguessable, so a subject cannot start a record of its own.
+var msgSep = "---MSG-" + uuid.NewString() + "---"
+
+var appleMsgTail = `					set output to output & "BODY:" & linefeed
+					set output to output & "` + msgSep + `" & linefeed
 `
 
 // appleMsgDump is the header-only record (no ACCOUNT line), for call sites
 // whose results already span multiple accounts merged into one list, e.g.
 // SearchMessages.
-const appleMsgDump = appleMsgFields + appleMsgTail
+var appleMsgDump = appleMsgFields + appleMsgTail
 
 // appleMsgDumpWithAccount adds the ACCOUNT field, for call sites iterating
 // per-account with an account variable "a" in scope.
-const appleMsgDumpWithAccount = appleMsgFields + `					set output to output & "ACCOUNT:" & (name of a) & linefeed
+var appleMsgDumpWithAccount = appleMsgFields + `					set output to output & "ACCOUNT:" & (name of a) & linefeed
 ` + appleMsgTail
 
 // FetchInbox returns recent message headers from all accounts' inboxes.
@@ -406,8 +409,8 @@ end tell`, messageID)
 
 func parseMessages(raw, defaultMailbox string) []models.Message {
 	var msgs []models.Message
-	for _, block := range strings.Split(raw, "---MSG---") {
-		block = strings.TrimSpace(block)
+	for _, block := range strings.Split(raw, msgSep) {
+		block = strings.TrimSpace(clean(strings.ReplaceAll(block, "\r", "\n")))
 		if block == "" {
 			continue
 		}

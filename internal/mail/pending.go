@@ -76,11 +76,11 @@ ORDER BY m.date_received DESC`, now.Add(-maxAge).Unix())
 		}
 		from := ad
 		if name != "" {
-			from = name + " <" + ad + ">"
+			from = displayFrom(name, ad)
 		}
 		rowsIn = append(rowsIn, row{models.Message{
-			ID: fmt.Sprint(id), Subject: subj, From: from, Date: time.Unix(ts, 0), Read: read == 1,
-			Mailbox: box, Account: acct, Source: sourceName, ThreadID: fmt.Sprint(conv), Body: summary,
+			ID: fmt.Sprint(id), Subject: clean(subj), From: from, Date: time.Unix(ts, 0), Read: read == 1,
+			Mailbox: box, Account: acct, Source: sourceName, ThreadID: fmt.Sprint(conv), Body: clean(summary),
 		}, ad, unsub != 0, asks.MatchString(subj + " " + summary)})
 	}
 	if err := rows.Err(); err != nil {
