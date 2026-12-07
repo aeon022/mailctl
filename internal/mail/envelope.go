@@ -32,26 +32,36 @@ var envelopeDir = func() string {
 	return m[len(m)-1]
 }
 
-func queryEnvelope(where string, arg string, count int) ([]models.Message, error) {
+// openEnvelope opens a private copy of the index; done removes it.
+func openEnvelope() (*sql.DB, func(), error) {
 	src := envelopeDir()
 	if src == "" {
-		return nil, fmt.Errorf("Mail envelope index not found (Full Disk Access for the terminal may be missing)")
+		return nil, nil, fmt.Errorf("Mail envelope index not found (Full Disk Access for the terminal may be missing)")
 	}
 	tmp, err := os.MkdirTemp("", "mailctl-ei-")
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	defer os.RemoveAll(tmp)
 	for _, f := range []string{"Envelope Index", "Envelope Index-wal"} {
 		if err := copyFile(filepath.Join(src, f), filepath.Join(tmp, f)); err != nil && f == "Envelope Index" {
-			return nil, fmt.Errorf("copy envelope index: %w", err)
+			os.RemoveAll(tmp)
+			return nil, nil, fmt.Errorf("copy envelope index: %w", err)
 		}
 	}
 	db, err := sql.Open("sqlite", "file:"+filepath.Join(tmp, "Envelope Index")+"?mode=ro")
 	if err != nil {
+		os.RemoveAll(tmp)
+		return nil, nil, err
+	}
+	return db, func() { db.Close(); os.RemoveAll(tmp) }, nil
+}
+
+func queryEnvelope(where string, arg string, count int) ([]models.Message, error) {
+	db, done, err := openEnvelope()
+	if err != nil {
 		return nil, err
 	}
-	defer db.Close()
+	defer done()
 
 	args := make([]any, 0, 5)
 	for range strings.Count(where, "?") {
@@ -60,7 +70,7 @@ func queryEnvelope(where string, arg string, count int) ([]models.Message, error
 	args = append(args, count)
 	rows, err := db.Query(`
 SELECT m.ROWID, s.subject, COALESCE(a.comment,''), COALESCE(a.address,''),
-       m.date_received, m.read, mb.url, m.conversation_id
+       m.date_received, m.read, mb.url, m.conversation_id, COALESCE(su.summary,'')
 FROM messages m
 JOIN subjects s ON s.ROWID = m.subject
 JOIN mailboxes mb ON mb.ROWID = m.mailbox
@@ -78,9 +88,9 @@ ORDER BY m.date_received DESC LIMIT ?`, args...)
 			id, ts, conv   int64
 			read           int
 			subj, name, ad string
-			mbURL          string
+			mbURL, summary string
 		)
-		if err := rows.Scan(&id, &subj, &name, &ad, &ts, &read, &mbURL, &conv); err != nil {
+		if err := rows.Scan(&id, &subj, &name, &ad, &ts, &read, &mbURL, &conv, &summary); err != nil {
 			return nil, err
 		}
 		from := ad
@@ -92,6 +102,7 @@ ORDER BY m.date_received DESC LIMIT ?`, args...)
 			ID: fmt.Sprint(id), Subject: subj, From: from, Date: time.Unix(ts, 0),
 			Read: read == 1, Mailbox: box, Account: acct, Source: sourceName,
 			ThreadID: fmt.Sprint(conv),
+			Body:     summary, // preview only, the index has no full bodies
 		})
 	}
 	return out, rows.Err()

@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/aeon022/mailctl/internal/keyring"
 	"github.com/aeon022/mailctl/internal/models"
@@ -205,3 +206,8 @@ func SaveDraft(d *models.Draft) error { return errNotSupportedOnLinux }
 func MarkUnreadInMail(messageID string) error { return errNotSupportedOnLinux }
 func DeleteInMail(messageID string) error     { return errNotSupportedOnLinux }
 func OpenInMail(messageID string) error       { return errNotSupportedOnLinux }
+
+// AwaitingReply needs Apple Mail's envelope index; not available here.
+func AwaitingReply(_, _ time.Duration, _ string, _ bool, _ time.Time) ([]models.Message, error) {
+	return nil, fmt.Errorf("pending is only supported with Apple Mail")
+}
