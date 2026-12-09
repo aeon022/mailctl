@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"github.com/aeon022/missionctl-core/theme"
 	"strings"
 	"time"
 
@@ -18,7 +19,7 @@ import (
 // ── Init ──────────────────────────────────────────────────────────────────────
 
 func (m Model) Init() tea.Cmd {
-	return tea.Batch(loadMsgsCmd(m.unreadOnly, m.pendingAccountRestore), tea.RequestWindowSize, m.sp.Tick, loadLastSyncedCmd())
+	return tea.Batch(theme.WatchCmd(), loadMsgsCmd(m.unreadOnly, m.pendingAccountRestore), tea.RequestWindowSize, m.sp.Tick, loadLastSyncedCmd())
 }
 
 type lastSyncedLoadedMsg struct{ t time.Time }
@@ -40,6 +41,9 @@ func (m Model) activeAccount() string {
 // ── Update ────────────────────────────────────────────────────────────────────
 
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if c, ok := theme.Watch(msg); ok {
+		return m, c
+	}
 	switch msg := msg.(type) {
 
 	case tea.WindowSizeMsg:

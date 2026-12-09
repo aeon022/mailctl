@@ -3,7 +3,6 @@ package tui
 import (
 	"hash/fnv"
 	"image/color"
-	"os"
 	"time"
 
 	"charm.land/bubbles/v2/spinner"
@@ -26,11 +25,10 @@ import (
 // styles once, at package load, same as before v2 — adaptiveColor below is
 // the one-shot equivalent of what AdaptiveColor did implicitly. Same
 // pattern as notectl's v2 migration.
-var isDarkBG = lipgloss.HasDarkBackground(os.Stdin, os.Stdout)
 
 // adaptiveColor picks light or dark once, at package load — see isDarkBG.
 func adaptiveColor(light, dark string) color.Color {
-	if isDarkBG {
+	if theme.IsDark() { // follows live light/dark switches (theme.Watch)
 		return lipgloss.Color(dark)
 	}
 	return lipgloss.Color(light)
