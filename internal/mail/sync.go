@@ -15,7 +15,7 @@ import (
 // names now in the store. Shared by the CLI sync command, MCP sync tool,
 // and TUI — all three previously duplicated this fetch+store+store loop verbatim.
 func Sync(count int) (msgs []models.Message, accounts []string, err error) {
-	msgs, err = FetchInbox(count, false)
+	msgs, err = fetchSyncInbox(count)
 	if err != nil {
 		return nil, nil, err
 	}

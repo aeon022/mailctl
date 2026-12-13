@@ -211,3 +211,5 @@ func OpenInMail(messageID string) error       { return errNotSupportedOnLinux }
 func AwaitingReply(_, _ time.Duration, _ string, _ bool, _ time.Time) ([]models.Message, error) {
 	return nil, fmt.Errorf("pending is only supported with Apple Mail")
 }
+
+func fetchSyncInbox(count int) ([]models.Message, error) { return FetchInbox(count, false) }

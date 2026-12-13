@@ -226,6 +226,11 @@ func FetchUnsubscribeHeaders(account, subject, from string) (listUnsub, post str
 // inbox first, then every mailbox) and returns the AppleScript expression
 // expr evaluated on it, e.g. "content of m".
 func fetchMessageProperty(account, subject, from, expr string) (string, error) {
+	// match on the address only: Mail's sender quotes some names ("Almer, Gunter" <…>) and the
+	// cached From may or may not (Envelope Index sync stores them unquoted)
+	if i := strings.LastIndex(from, "<"); i >= 0 && strings.HasSuffix(from, ">") {
+		from = from[i+1 : len(from)-1]
+	}
 	accountBlock := ""
 	if account != "" {
 		accountBlock = fmt.Sprintf(`
@@ -475,3 +480,38 @@ func parseAppleDate(s string) time.Time {
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
+
+// fetchSyncInbox is what sync stores: the fast Envelope Index read, or the AppleScript fetch if the
+// index can't be read (no Full Disk Access, schema change, unknown account).
+func fetchSyncInbox(count int) ([]models.Message, error) {
+	if names, err := accountNamesByID(); err == nil {
+		if msgs, err := inboxFromEnvelope(count, names); err == nil {
+			return msgs, nil
+		}
+	}
+	return FetchInbox(count, false)
+}
+
+// accountNamesByID maps Mail's account UUIDs (the host part of mailbox URLs) to account names:
+// one Apple Event per property list, not per account.
+func accountNamesByID() (map[string]string, error) {
+	out, err := applescript.Run(`tell application "Mail"
+	set ids to id of every account
+	set ns to name of every account
+	set o to ""
+	repeat with i from 1 to count of ids
+		set o to o & (item i of ids) & tab & (item i of ns) & linefeed
+	end repeat
+	return o
+end tell`)
+	if err != nil {
+		return nil, err
+	}
+	m := map[string]string{}
+	for _, l := range strings.Split(out, "\n") {
+		if id, name, ok := strings.Cut(l, "\t"); ok {
+			m[id] = name
+		}
+	}
+	return m, nil
+}

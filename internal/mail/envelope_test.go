@@ -46,3 +46,48 @@ func TestQueryEnvelope(t *testing.T) {
 		}
 	}
 }
+
+func TestInboxFromEnvelope(t *testing.T) {
+	dir := t.TempDir()
+	db, err := sql.Open("sqlite", filepath.Join(dir, "Envelope Index"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{
+		`CREATE TABLE subjects(ROWID INTEGER PRIMARY KEY, subject TEXT)`,
+		`CREATE TABLE addresses(ROWID INTEGER PRIMARY KEY, address TEXT, comment TEXT)`,
+		`CREATE TABLE mailboxes(ROWID INTEGER PRIMARY KEY, url TEXT)`,
+		`CREATE TABLE labels(message_id INT, mailbox_id INT)`,
+		`CREATE TABLE message_global_data(ROWID INTEGER PRIMARY KEY, message_id_header TEXT)`,
+		`CREATE TABLE messages(ROWID INTEGER PRIMARY KEY, global_message_id INT, subject_prefix TEXT, subject INT, sender INT, mailbox INT, date_received INT, read INT, deleted INT, conversation_id INT)`,
+		`INSERT INTO subjects VALUES (1,' Hallo')`,
+		`INSERT INTO addresses VALUES (1,'a@b.at','Anna')`,
+		`INSERT INTO mailboxes VALUES (1,'ews://EX/Posteingang'), (2,'ews://EX/Posteingang/Archiv'), (3,'imap://GM/%5BGmail%5D/Alle'), (4,'imap://GM/INBOX')`,
+		`INSERT INTO message_global_data VALUES (1,'<new@x>'), (2,'<old@x>'), (3,'<sub@x>'), (4,'<gm@x>'), (5,'<gone@x>'), (6,'<arch@x>')`,
+		`INSERT INTO messages VALUES
+		 (1,1,'Re: ',1,1,1,300,0,0,9), (2,2,NULL,1,1,1,100,1,0,9), (3,6,NULL,1,1,2,400,1,0,9),
+		 (4,4,NULL,1,1,3,200,0,0,9), (5,5,NULL,1,1,3,500,0,1,9), (6,3,NULL,1,1,3,50,0,0,9)`,
+		`INSERT INTO labels VALUES (4,4), (5,4)`, // Gmail: in "Alle", labelled INBOX; 5 is deleted, 6 not in inbox
+	} {
+		if _, err := db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	db.Close()
+	envelopeDir = func() string { return dir }
+
+	got, err := inboxFromEnvelope(1, map[string]string{"EX": "Office", "GM": "Gmail"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// newest per account inbox only: no sub-folder, no deleted, no non-inbox Gmail message
+	if len(got) != 2 || got[0].ID != "new@x" || got[1].ID != "gm@x" {
+		t.Fatalf("got %+v", got)
+	}
+	if got[0].Subject != "Re:  Hallo" && got[0].Subject != "Re: Hallo" || got[0].Account != "Office" || got[0].Read || got[1].Account != "Gmail" {
+		t.Fatalf("bad fields: %+v", got)
+	}
+	if _, err := inboxFromEnvelope(1, map[string]string{"EX": "Office"}); err == nil {
+		t.Fatal("unknown account must fail (so sync falls back) instead of storing it nameless")
+	}
+}
