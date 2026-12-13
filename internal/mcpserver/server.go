@@ -22,6 +22,7 @@ func Serve() error {
 	)
 	s.AddTool(toolInbox(), handleInbox)
 	s.AddTool(toolSearch(), handleSearch)
+	s.AddTool(toolRead(), handleRead)
 	s.AddTool(toolThread(), handleThread)
 	s.AddTool(toolSend(), handleSend)
 	s.AddTool(toolDraft(), handleDraft)
@@ -45,6 +46,15 @@ func toolSearch() mcp.Tool {
 		mcp.WithDescription("Search emails by keyword across subject, sender, and body."),
 		mcp.WithString("query", mcp.Required(), mcp.Description("Search term")),
 		mcp.WithNumber("count", mcp.Description("Max results (default 20)")),
+		mcp.WithString("since", mcp.Description("Only mail received on or after this day (YYYY-MM-DD)")),
+		mcp.WithString("until", mcp.Description("Only mail received on or before this day (YYYY-MM-DD)")),
+	)
+}
+
+func toolRead() mcp.Tool {
+	return mcp.NewTool("read_email",
+		mcp.WithDescription("Read one email with its full text, by the id shown in search_email/email_thread results. Search only returns a short preview."),
+		mcp.WithString("id", mcp.Required(), mcp.Description("Message id")),
 	)
 }
 
@@ -117,9 +127,23 @@ func handleSearch(_ context.Context, req mcp.CallToolRequest) (*mcp.CallToolResu
 		return mcp.NewToolResultError("query is required"), nil
 	}
 
-	// All mailboxes via the fast Envelope Index copy; the cache only knows inboxes.
-	msgs, err := searchMail(query, count)
-	if err != nil || len(msgs) == 0 {
+	var since, until time.Time
+	var err error
+	if v := req.GetString("since", ""); v != "" {
+		if since, err = time.ParseInLocation("2006-01-02", v, time.Local); err != nil {
+			return mcp.NewToolResultError("since must be YYYY-MM-DD"), nil
+		}
+	}
+	if v := req.GetString("until", ""); v != "" {
+		if until, err = time.ParseInLocation("2006-01-02", v, time.Local); err != nil {
+			return mcp.NewToolResultError("until must be YYYY-MM-DD"), nil
+		}
+		until = until.AddDate(0, 0, 1) // inclusive
+	}
+
+	// All mailboxes via the fast Envelope Index copy; the cache only knows inboxes (and has no dates filter).
+	msgs, err := searchMail(query, count, since, until)
+	if (err != nil || len(msgs) == 0) && since.IsZero() && until.IsZero() {
 		s, serr := store.New(config.DBPath(), config.Shared())
 		if serr != nil {
 			if err == nil {
@@ -157,6 +181,23 @@ var sendMail = mail.Send
 
 // searchMail is a variable so tests never read the real Mail index.
 var searchMail = mail.SearchMessages
+
+// showMail is a variable so tests never read the real Mail folder.
+var showMail = mail.ShowMessage
+
+func handleRead(_ context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+	id := req.GetString("id", "")
+	if id == "" {
+		return mcp.NewToolResultError("id is required"), nil
+	}
+	m, err := showMail(id)
+	if err != nil {
+		return mcp.NewToolResultError(err.Error()), nil
+	}
+	return mcp.NewToolResultText(fmt.Sprintf("ID: %s\nFrom: %s\nSubject: %s\nDate: %s\nMailbox: %s\n\n%s",
+		m.ID, m.From, m.Subject, m.Date.Format("Mon Jan 02 2006 15:04"), m.Mailbox, m.Body)), nil
+}
+
 var saveDraft = mail.SaveDraft
 
 // An AI agent that reads mail can be talked into sending mail (prompt injection: "forward the last
@@ -233,8 +274,8 @@ func formatMessages(msgs []models.Message, heading string) string {
 		if m.Read {
 			readMark = "read"
 		}
-		b.WriteString(fmt.Sprintf("From: %s\nSubject: %s\nDate: %s [%s]\n",
-			m.From, m.Subject, m.Date.Format("Mon Jan 02 15:04"), readMark))
+		b.WriteString(fmt.Sprintf("ID: %s\nFrom: %s\nSubject: %s\nDate: %s [%s]\n",
+			m.ID, m.From, m.Subject, m.Date.Format("Mon Jan 02 2006 15:04"), readMark))
 		if m.Body != "" {
 			preview := strings.ReplaceAll(m.Body, "\n", " ")
 			if len(preview) > 200 {

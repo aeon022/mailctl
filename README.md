@@ -82,7 +82,8 @@ Thunderbird mbox file it may have open, which mailctl avoids.
 mailctl [tui]                       Open TUI (default)
 mailctl sync [--live]               Sync inbox from Apple Mail
 mailctl inbox [--count N] [--unread] [--live] [--json]
-mailctl search QUERY [--json]       Search subject / from / body
+mailctl search QUERY [--since D] [--until D] [--json]   Search subject / from / preview
+mailctl show ID [--json]            One message with its full text
 mailctl send draft.md               Send from Markdown file
 mailctl draft draft.md              Save to Drafts
 mailctl thread SUBJECT [--json]     Show thread by subject
@@ -168,6 +169,8 @@ Search the local cache across subject, sender, and body.
 ```bash
 mailctl search "project proposal"
 mailctl search "invoice" --json
+mailctl search "13. März" --since 2026-11-01   # date range, YYYY-MM-DD
+mailctl show 61032                             # full text of one hit (id from --json)
 ```
 
 ---
@@ -362,7 +365,8 @@ Restart Claude Desktop. The `mailctl` tools will appear automatically.
 | Tool | Description |
 |------|-------------|
 | `inbox` | List recent inbox messages with sender, subject, and body preview |
-| `search_email` | Search across subject, sender, and body by keyword |
+| `search_email` | Search across subject, sender, and body by keyword (optional `since`/`until`) |
+| `read_email` | Full text of one message by id |
 | `email_thread` | Retrieve all messages in a thread matched by subject |
 | `send_email` | Send an email (body, to, subject; optional cc, bcc, account). **Disabled by default:** without `MAILCTL_MCP_ALLOW_SEND=1` in the MCP server's environment it only saves a draft |
 | `draft_email` | Save a composed message to Apple Mail Drafts |

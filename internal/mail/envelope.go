@@ -3,12 +3,14 @@
 package mail
 
 import (
+	"bytes"
 	"database/sql"
 	"fmt"
 	"io"
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -196,4 +198,42 @@ ORDER BY m.date_received DESC`, count)
 		})
 	}
 	return out, rows.Err()
+}
+
+// emlxBody finds Mail's file for message id below root (…/V10) — <id>.emlx, or <id>.partial.emlx when
+// attachments were not downloaded — and returns its text. An .emlx is a byte count line followed by
+// the RFC822 message.
+// ponytail: walks the whole Mail folder (~1.5 s for 45k files); index by id if show gets hot.
+func emlxBody(root, id string) (string, bool) {
+	var found string
+	filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return nil
+		}
+		if n := d.Name(); n == id+".emlx" || n == id+".partial.emlx" {
+			found = path
+			return filepath.SkipAll
+		}
+		return nil
+	})
+	if found == "" {
+		return "", false
+	}
+	data, err := os.ReadFile(found)
+	if err != nil {
+		return "", false
+	}
+	nl := bytes.IndexByte(data, '\n')
+	if nl < 0 {
+		return "", false
+	}
+	raw := data[nl+1:]
+	if n, err := strconv.Atoi(strings.TrimSpace(string(data[:nl]))); err == nil && n <= len(raw) {
+		raw = raw[:n] // the trailing plist with Mail's flags is not part of the message
+	}
+	m, err := parseMboxMessage(raw, "", "", "")
+	if err != nil || m.Body == "" {
+		return "", false
+	}
+	return m.Body, true
 }

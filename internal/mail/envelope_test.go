@@ -4,8 +4,11 @@ package mail
 
 import (
 	"database/sql"
+	"fmt"
+	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func TestQueryEnvelope(t *testing.T) {
@@ -89,5 +92,32 @@ func TestInboxFromEnvelope(t *testing.T) {
 	}
 	if _, err := inboxFromEnvelope(1, map[string]string{"EX": "Office"}); err == nil {
 		t.Fatal("unknown account must fail (so sync falls back) instead of storing it nameless")
+	}
+}
+
+func TestEmlxBodyAndDateClause(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "acct", "INBOX.mbox", "Messages")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	msg := "From: a@b.c\r\nSubject: Termin\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nGibt es am 13. März noch Platz?\r\n"
+	emlx := fmt.Sprintf("%d\n%s<?xml version=\"1.0\"?><plist/>", len(msg), msg)
+	if err := os.WriteFile(filepath.Join(dir, "4711.partial.emlx"), []byte(emlx), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	body, ok := emlxBody(root, "4711")
+	if !ok || body != "Gibt es am 13. März noch Platz?" {
+		t.Fatalf("got %q %v", body, ok)
+	}
+	if _, ok := emlxBody(root, "471"); ok {
+		t.Fatal("prefix id must not match")
+	}
+	s := time.Unix(1000, 0)
+	if got := dateClause(s, time.Unix(2000, 0)); got != " AND m.date_received >= 1000 AND m.date_received < 2000" {
+		t.Fatalf("dateClause %q", got)
+	}
+	if dateClause(time.Time{}, time.Time{}) != "" {
+		t.Fatal("open range must add nothing")
 	}
 }

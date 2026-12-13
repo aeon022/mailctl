@@ -112,7 +112,7 @@ func FetchUnsubscribeHeaders(account, subject, from string) (listUnsub, post str
 
 // SearchMessages scans every account's inbox for a subject match, mirroring
 // apple.go's subject-only live search.
-func SearchMessages(query string, count int) ([]models.Message, error) {
+func SearchMessages(query string, count int, since, until time.Time) ([]models.Message, error) {
 	accounts, err := thunderbirdAccounts()
 	if err != nil {
 		return nil, err
@@ -124,7 +124,8 @@ func SearchMessages(query string, count int) ([]models.Message, error) {
 			break
 		}
 		streamMboxMessages(inboxPath(acc), acc.Email, "INBOX", sourceName, func(m models.Message) bool {
-			if strings.Contains(strings.ToLower(m.Subject), q) {
+			if strings.Contains(strings.ToLower(m.Subject), q) &&
+				(since.IsZero() || !m.Date.Before(since)) && (until.IsZero() || m.Date.Before(until)) {
 				out = append(out, m)
 			}
 			return len(out) < count // stop this mailbox once we have enough
@@ -137,7 +138,7 @@ func SearchMessages(query string, count int) ([]models.Message, error) {
 // Apple backend's two AppleScript blocks for this are likewise near-
 // identical, just named for two different call sites.
 func FetchThread(subject string, count int) ([]models.Message, error) {
-	return SearchMessages(subject, count)
+	return SearchMessages(subject, count, time.Time{}, time.Time{})
 }
 
 // ListAccounts returns every IMAP account's email address.
@@ -206,6 +207,9 @@ func SaveDraft(d *models.Draft) error { return errNotSupportedOnLinux }
 func MarkUnreadInMail(messageID string) error { return errNotSupportedOnLinux }
 func DeleteInMail(messageID string) error     { return errNotSupportedOnLinux }
 func OpenInMail(messageID string) error       { return errNotSupportedOnLinux }
+
+// ShowMessage is Apple Mail only: Thunderbird message ids are not stable across reads.
+func ShowMessage(id string) (models.Message, error) { return models.Message{}, errNotSupportedOnLinux }
 
 // AwaitingReply needs Apple Mail's envelope index; not available here.
 func AwaitingReply(_, _ time.Duration, _ string, _ bool, _ time.Time) ([]models.Message, error) {

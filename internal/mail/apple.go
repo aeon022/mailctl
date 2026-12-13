@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"github.com/aeon022/mailctl/internal/unsub"
 	"github.com/aeon022/missionctl-core/applescript"
+	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -302,8 +304,48 @@ end tell
 
 // SearchMessages matches query against subject, sender and summary in a
 // read-only copy of Mail's Envelope Index (see envelope.go) — no AppleScript.
-func SearchMessages(query string, count int) ([]models.Message, error) {
-	return queryEnvelope("s.subject LIKE '%'||?||'%' OR a.address LIKE '%'||?||'%' OR a.comment LIKE '%'||?||'%' OR su.summary LIKE '%'||?||'%'", query, count)
+func SearchMessages(query string, count int, since, until time.Time) ([]models.Message, error) {
+	return queryEnvelope("(s.subject LIKE '%'||?||'%' OR a.address LIKE '%'||?||'%' OR a.comment LIKE '%'||?||'%' OR su.summary LIKE '%'||?||'%')"+dateClause(since, until), query, count)
+}
+
+// dateClause limits m.date_received to [since, until); zero times are open ends. The values are
+// integers, so formatting them into the SQL is safe.
+func dateClause(since, until time.Time) string {
+	c := ""
+	if !since.IsZero() {
+		c += fmt.Sprintf(" AND m.date_received >= %d", since.Unix())
+	}
+	if !until.IsZero() {
+		c += fmt.Sprintf(" AND m.date_received < %d", until.Unix())
+	}
+	return c
+}
+
+// ShowMessage returns one message by its id (as search/inbox --json print it) with the full text:
+// read from Mail's local .emlx file, or asked from Mail.app when the body was never downloaded
+// (e.g. Exchange without offline copies).
+func ShowMessage(id string) (models.Message, error) {
+	if _, err := strconv.ParseInt(id, 10, 64); err != nil {
+		return models.Message{}, fmt.Errorf("message id must be a number (see mailctl search --json)")
+	}
+	msgs, err := queryEnvelope("m.ROWID = ?", id, 1)
+	if err != nil {
+		return models.Message{}, err
+	}
+	if len(msgs) == 0 {
+		return models.Message{}, fmt.Errorf("no message with id %s", id)
+	}
+	m := msgs[0]
+	if dir := envelopeDir(); dir != "" {
+		if body, ok := emlxBody(filepath.Dir(dir), id); ok {
+			m.Body = body
+			return m, nil
+		}
+	}
+	if body, err := FetchMessageBody("", m.Subject, m.From); err == nil && strings.TrimSpace(body) != "" {
+		m.Body = clean(strings.TrimSpace(body))
+	}
+	return m, nil
 }
 
 // FetchThread returns all messages whose subject contains subject (simple thread simulation), from the Envelope Index copy.

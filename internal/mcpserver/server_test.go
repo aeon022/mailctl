@@ -22,7 +22,7 @@ import (
 func setupTestDB(t *testing.T) {
 	t.Helper()
 	old := searchMail
-	searchMail = func(string, int) ([]models.Message, error) { return nil, nil }
+	searchMail = func(string, int, time.Time, time.Time) ([]models.Message, error) { return nil, nil }
 	t.Cleanup(func() { searchMail = old })
 	path := filepath.Join(t.TempDir(), "mailctl.db")
 	config.DBPathOverride = path
