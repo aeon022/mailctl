@@ -1,8 +1,11 @@
 package cmd
 
 import (
+	"fmt"
 	"os"
 	"runtime"
+
+	"github.com/aeon022/mailctl/internal/queue"
 
 	"github.com/aeon022/mailctl/internal/config"
 	"github.com/aeon022/mailctl/internal/mail"
@@ -27,6 +30,7 @@ var doctorCmd = &cobra.Command{
 		} else {
 			checks = append(checks, doctor.CheckAppleApp("Mail.app", "Mail"))
 		}
+		checks = append(checks, queueCheck())
 		if !doctor.PrintReport(checks) {
 			os.Exit(1)
 		}
@@ -35,4 +39,28 @@ var doctorCmd = &cobra.Command{
 
 func init() {
 	rootCmd.AddCommand(doctorCmd)
+}
+
+// queueCheck fails on missed scheduled mails, so missionctl doctor shows them too.
+func queueCheck() doctor.Check {
+	items, err := queue.List(config.QueueDir())
+	if err != nil {
+		return doctor.Check{Label: "Scheduled mails", OK: false, Detail: err.Error()}
+	}
+	missed := 0
+	for _, it := range items {
+		if it.Missed {
+			missed++
+		}
+	}
+	switch {
+	case missed > 0:
+		return doctor.Check{Label: "Scheduled mails", OK: false, Detail: fmt.Sprintf("%d missed — see mailctl queue (send <id> or cancel <id>)", missed)}
+	case len(items) > 0:
+		if _, err := os.Stat(queueAgentPath()); err != nil {
+			return doctor.Check{Label: "Scheduled mails", OK: false, Detail: fmt.Sprintf("%d waiting but LaunchAgent not installed — mailctl queue --install", len(items))}
+		}
+		return doctor.Check{Label: "Scheduled mails", OK: true, Detail: fmt.Sprintf("%d waiting", len(items))}
+	}
+	return doctor.Check{Label: "Scheduled mails", OK: true, Detail: "none"}
 }

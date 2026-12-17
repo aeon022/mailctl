@@ -11,6 +11,7 @@ import (
 	"github.com/aeon022/mailctl/internal/config"
 	"github.com/aeon022/mailctl/internal/mail"
 	"github.com/aeon022/mailctl/internal/models"
+	"github.com/aeon022/mailctl/internal/queue"
 	"github.com/aeon022/mailctl/internal/store"
 	"github.com/mark3labs/mcp-go/mcp"
 	"github.com/mark3labs/mcp-go/server"
@@ -73,6 +74,7 @@ func toolSend() mcp.Tool {
 		mcp.WithString("body", mcp.Required(), mcp.Description("Email body (plain text)")),
 		mcp.WithString("cc", mcp.Description("CC recipients (comma-separated)")),
 		mcp.WithString("account", mcp.Description("Sender account name (leave empty for default)")),
+		mcp.WithString("send_at", mcp.Description(`Send later instead of now: "17:05" (today), "2026-12-18 08:30" or RFC 3339, local time. Needs the queue LaunchAgent (mailctl queue --install). A mail that is more than 10 minutes late (Mac asleep) is not sent but marked missed for the user to decide.`)),
 	)
 }
 
@@ -217,6 +219,17 @@ func handleSend(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResu
 		return res, err
 	}
 	d := draftFromRequest(req)
+	if v := req.GetString("send_at", ""); v != "" {
+		at, err := queue.ParseAt(v, time.Now())
+		if err != nil {
+			return mcp.NewToolResultError(err.Error()), nil
+		}
+		it, err := queue.Add(config.QueueDir(), d, at)
+		if err != nil {
+			return mcp.NewToolResultError("schedule failed: " + err.Error()), nil
+		}
+		return mcp.NewToolResultText(fmt.Sprintf("Scheduled: %q → %s at %s (id %s; cancel with: mailctl queue cancel %s)", d.Subject, strings.Join(d.To, ", "), at.Format("Mon 02.01. 15:04"), it.ID, it.ID)), nil
+	}
 	if err := sendMail(d); err != nil {
 		return mcp.NewToolResultError("send failed: " + err.Error()), nil
 	}

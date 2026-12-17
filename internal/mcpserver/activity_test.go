@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/aeon022/mailctl/internal/models"
+	"github.com/aeon022/mailctl/internal/queue"
 	"github.com/aeon022/missionctl-core/activity"
 	"github.com/mark3labs/mcp-go/mcp"
 )
@@ -54,5 +55,29 @@ func TestSendIsOptIn(t *testing.T) {
 	res, _ := handleSend(context.Background(), req)
 	if sent != 0 || drafted != 1 || res.IsError {
 		t.Fatalf("without opt-in nothing is sent and a draft is saved: sent=%d drafted=%d res=%+v", sent, drafted, res)
+	}
+}
+
+func TestSendAtSchedulesInsteadOfSending(t *testing.T) {
+	t.Setenv(allowSendEnv, "1")
+	qdir := t.TempDir()
+	t.Setenv("MAILCTL_QUEUE_DIR", qdir)
+	orig := sendMail
+	t.Cleanup(func() { sendMail = orig })
+	sent := 0
+	sendMail = func(*models.Draft) error { sent++; return nil }
+
+	at := time.Now().Add(2 * time.Hour).Format("2006-01-02 15:04")
+	req := mcp.CallToolRequest{Params: mcp.CallToolParams{Arguments: map[string]any{
+		"to": "x@y.test", "subject": "Später", "body": "b", "send_at": at}}}
+	res, _ := handleSend(context.Background(), req)
+	items, _ := queue.List(qdir)
+	if res.IsError || sent != 0 || len(items) != 1 || items[0].Draft.Subject != "Später" {
+		t.Fatalf("res=%+v sent=%d queued=%+v", res, sent, items)
+	}
+
+	req.Params.Arguments.(map[string]any)["send_at"] = "gestern"
+	if res, _ := handleSend(context.Background(), req); !res.IsError || sent != 0 {
+		t.Fatal("bad send_at must fail and must not send")
 	}
 }

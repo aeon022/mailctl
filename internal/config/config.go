@@ -148,3 +148,13 @@ func LastSyncedPath() string {
 func UIStatePath() string {
 	return appFile("ui_state.json")
 }
+
+// QueueDir holds mails scheduled with "send --at" (one JSON file each).
+// Deliberately in the private app-support dir, never in a synced data_dir:
+// two Macs sharing a queue would both send. MAILCTL_QUEUE_DIR overrides (tests).
+func QueueDir() string {
+	if d := os.Getenv("MAILCTL_QUEUE_DIR"); d != "" {
+		return d
+	}
+	return appFile("queue")
+}
